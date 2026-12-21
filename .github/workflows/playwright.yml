@@ -1,0 +1,57 @@
+name: Coin Hunter QA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  deployment_status:
+  schedule:
+    - cron: '0 14 * * *'
+permissions:
+  contents: read
+jobs:
+  local:
+    if: github.event_name != 'deployment_status' && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps
+      - run: npx playwright test tests/controlled.spec.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: local-qa-${{ github.run_id }}
+          path: |
+            playwright-report/
+            test-results/
+            qa-results.json
+          retention-days: 14
+  hosted:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'deployment_status' && github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'github-pages')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HOSTED_URL: https://seanwrenchandcode.github.io/coin-hunter/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.deployment.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps
+      - run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hosted-qa-${{ github.run_id }}
+          path: |
+            playwright-report/
+            test-results/
+            qa-results.json
+          retention-days: 14
